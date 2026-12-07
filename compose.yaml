@@ -1,0 +1,25 @@
+services:
+  membrane-filter-query:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: membrane-filter-query
+    ports:
+      - "${PORT:-18703}:8000"
+    environment:
+      PORT: "8000"
+      PYTHONPATH: "/app/src"
+      FILTER_DB_PATH: "/app/var/filter_query.db"
+      FILTER_CONFIG_DIR: "/app/configs"
+      FILTER_SAMPLE_DIR: "/app/sample_data"
+    volumes:
+      - filter_query_var:/app/var
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  filter_query_var:

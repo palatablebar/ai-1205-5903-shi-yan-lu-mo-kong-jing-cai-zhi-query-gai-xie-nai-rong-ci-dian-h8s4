@@ -1,0 +1,38 @@
+[
+  {
+    "query_id": "Q-LAB-001",
+    "query": "０．２２μｍ 混纤 MCE 针头滤器 25mm 过滤阿西酮",
+    "analyst": "chromatography_lab_a",
+    "note": "全角小数点与微米+俗名阿西酮+MCE溶胀禁配改写"
+  },
+  {
+    "query_id": "Q-LAB-002",
+    "query": "0.45um 尼龙66 25mm 过滤浓盐酸",
+    "analyst": "inorganic_prep_b",
+    "note": "尼龙遇浓盐酸水解禁配，且0.45um不得反向放宽至0.22um"
+  },
+  {
+    "query_id": "Q-LAB-003",
+    "query": "0.22µm PES 33mm 缓冲液除菌过滤",
+    "analyst": "bio_assay_c",
+    "note": "微符号U+00B5与水相缓冲液相容直通"
+  },
+  {
+    "query_id": "Q-LAB-004",
+    "query": "0.45微米 PVDF 47mm 过滤二甲亚砜 DMSO",
+    "analyst": "synthesis_d",
+    "note": "PVDF在DMSO中溶胀漂移，触发禁配单并改写推荐PTFE"
+  },
+  {
+    "query_id": "Q-LAB-005",
+    "query": "400目 聚丙烯 PP 粗滤水相悬浊液 25mm",
+    "analyst": "sample_prep_e",
+    "note": "目数400目换算38μm大孔径粗滤，禁止向0.22μm除菌级错代"
+  },
+  {
+    "query_id": "Q-LAB-006",
+    "query": "1.0×10⁻⁷m PTFE 13mm 乙酸乙酯 EtOAc 进样前处理",
+    "analyst": "gc_ms_f",
+    "note": "科学计数法上标换算0.1μm与酯类溶剂俗名展开"
+  }
+]

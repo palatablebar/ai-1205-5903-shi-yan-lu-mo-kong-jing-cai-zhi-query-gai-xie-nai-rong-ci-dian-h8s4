@@ -1,0 +1,141 @@
+{
+  "policy_version": "pol-2026.12.01",
+  "beam_width": 3,
+  "max_rewrite_candidates": 6,
+  "sterile_threshold_um": 0.22,
+  "softmax_temperature": 0.65,
+  "ood_energy_threshold": 0.45,
+  "min_membrane_signal": 0.25,
+  "compat_rules": [
+    {
+      "rule_id": "CMP-01-MCE-KETONE-BLOCK",
+      "priority": 100,
+      "specificity": 90,
+      "polymer": "MCE",
+      "solvent_class": "KETONE",
+      "verdict": "FORBIDDEN",
+      "recommended_polymer": "PTFE",
+      "rationale": "混合纤维素酯接触酮类溶剂即刻溶解，强制改写至PTFE"
+    },
+    {
+      "rule_id": "CMP-02-MCE-ACID-BLOCK",
+      "priority": 100,
+      "specificity": 88,
+      "polymer": "MCE",
+      "solvent_class": "STRONG_ACID",
+      "verdict": "FORBIDDEN",
+      "recommended_polymer": "PTFE",
+      "rationale": "混合纤维素酯在强酸下发生酯键断裂，改写至PTFE"
+    },
+    {
+      "rule_id": "CMP-03-NYLON-ACID-BLOCK",
+      "priority": 98,
+      "specificity": 88,
+      "polymer": "NYLON66",
+      "solvent_class": "STRONG_ACID",
+      "verdict": "FORBIDDEN",
+      "recommended_polymer": "PTFE",
+      "rationale": "尼龙66耐醇酮但不耐强酸，改写至PTFE"
+    },
+    {
+      "rule_id": "CMP-04-PES-KETONE-BLOCK",
+      "priority": 96,
+      "specificity": 86,
+      "polymer": "PES",
+      "solvent_class": "KETONE",
+      "verdict": "FORBIDDEN",
+      "recommended_polymer": "PTFE",
+      "rationale": "聚醚砜在酮类中溶胀塌孔，改写至PTFE"
+    },
+    {
+      "rule_id": "CMP-05-PES-APROTIC-BLOCK",
+      "priority": 96,
+      "specificity": 86,
+      "polymer": "PES",
+      "solvent_class": "POLAR_APROTIC",
+      "verdict": "FORBIDDEN",
+      "recommended_polymer": "PTFE",
+      "rationale": "聚醚砜在DMSO/DMF中溶解，改写至PTFE"
+    },
+    {
+      "rule_id": "CMP-06-PVDF-KETONE-BLOCK",
+      "priority": 94,
+      "specificity": 85,
+      "polymer": "PVDF",
+      "solvent_class": "KETONE",
+      "verdict": "FORBIDDEN",
+      "recommended_polymer": "PTFE",
+      "rationale": "PVDF在丙酮/丁酮中溶胀，改写至PTFE"
+    },
+    {
+      "rule_id": "CMP-07-PVDF-APROTIC-BLOCK",
+      "priority": 94,
+      "specificity": 85,
+      "polymer": "PVDF",
+      "solvent_class": "POLAR_APROTIC",
+      "verdict": "FORBIDDEN",
+      "recommended_polymer": "PTFE",
+      "rationale": "PVDF在DMSO/DMF中溶胀析出，改写至PTFE"
+    },
+    {
+      "rule_id": "CMP-08-CA-ESTER-BLOCK",
+      "priority": 92,
+      "specificity": 82,
+      "polymer": "CA",
+      "solvent_class": "ESTER",
+      "verdict": "FORBIDDEN",
+      "recommended_polymer": "NYLON66",
+      "rationale": "醋酸纤维素不耐乙酸乙酯，温和有机酯改写至尼龙66或PTFE"
+    },
+    {
+      "rule_id": "CMP-09-PTFE-AQUEOUS-WET",
+      "priority": 70,
+      "specificity": 75,
+      "polymer": "PTFE",
+      "solvent_class": "AQUEOUS",
+      "verdict": "CONDITIONAL",
+      "recommended_polymer": "PES",
+      "rationale": "疏水PTFE直接过滤纯水阻力过高，水相优先推荐PES或亲水PTFE"
+    },
+    {
+      "rule_id": "CMP-10-NYLON-KETONE-OK",
+      "priority": 65,
+      "specificity": 70,
+      "polymer": "NYLON66",
+      "solvent_class": "KETONE",
+      "verdict": "COMPATIBLE",
+      "recommended_polymer": "NYLON66",
+      "rationale": "尼龙66对丙酮及常规HPLC有机相稳定兼容"
+    },
+    {
+      "rule_id": "CMP-11-PES-AQUEOUS-OK",
+      "priority": 65,
+      "specificity": 72,
+      "polymer": "PES",
+      "solvent_class": "AQUEOUS",
+      "verdict": "COMPATIBLE",
+      "recommended_polymer": "PES",
+      "rationale": "聚醚砜低蛋白吸附且高通量，适配水相除菌过滤"
+    },
+    {
+      "rule_id": "CMP-12-PTFE-ANY-COMPAT",
+      "priority": 50,
+      "specificity": 40,
+      "polymer": "PTFE",
+      "solvent_class": "*",
+      "verdict": "COMPATIBLE",
+      "recommended_polymer": "PTFE",
+      "rationale": "PTFE对多数酸碱与有机溶剂具备化学惰性"
+    },
+    {
+      "rule_id": "CMP-13-DEFAULT-CAUTION",
+      "priority": 10,
+      "specificity": 10,
+      "polymer": "*",
+      "solvent_class": "*",
+      "verdict": "CONDITIONAL",
+      "recommended_polymer": "PTFE",
+      "rationale": "未命中特定相容规则时默认按谨慎核验并保留PTFE备选"
+    }
+  ]
+}

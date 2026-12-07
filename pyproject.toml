@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "membrane-filter-query"
+version = "0.1.0"
+description = "Laboratory membrane filter pore/polymer query rewriting and hot-swappable solvent compatibility dictionary service"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]

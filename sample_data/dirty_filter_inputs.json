@@ -1,0 +1,38 @@
+[
+  {
+    "case_id": "DIRTY-OOD-01",
+    "query": "50ml 聚丙烯离心管 带刻度灭菌",
+    "expected_behavior": "ENERGY_OOD_REJECT",
+    "reason": "非滤膜耗材（离心管），能量OOD拒识"
+  },
+  {
+    "case_id": "DIRTY-OOD-02",
+    "query": "1000ul 移液器吸头 低吸附盒装",
+    "expected_behavior": "ENERGY_OOD_REJECT",
+    "reason": "非滤膜耗材（吸头），拒绝强行匹配滤器SKU"
+  },
+  {
+    "case_id": "DIRTY-EMPTY-03",
+    "query": "   \t\n  ",
+    "expected_behavior": "EMPTY_QUERY_GUARD",
+    "reason": "空白控制字符输入降级保护"
+  },
+  {
+    "case_id": "DIRTY-PORE-BOUNDARY-04",
+    "query": "0.45μm 针头滤器 乙酸乙酯 能否用0.22μm替代",
+    "expected_behavior": "STERILE_RELAX_BLOCKED",
+    "reason": "受限束搜索拦截大孔径向0.22μm除菌级反向放宽"
+  },
+  {
+    "case_id": "DIRTY-CONFLICT-RULE-05",
+    "query": "０．４５μｍ² 混合纤维素酯 丙酮 MEK 混合溶剂",
+    "expected_behavior": "MULTI_SOLVENT_SWELL_BLOCK",
+    "reason": "混合全角上标字节offset映射与多酮类溶剂溶胀拦截"
+  },
+  {
+    "case_id": "DIRTY-UNKNOWN-SOLVENT-06",
+    "query": "0.22μm 尼龙 神秘未知溶剂XYZ-999",
+    "expected_behavior": "UNKNOWN_SOLVENT_CAUTION",
+    "reason": "未登录溶剂按谨慎相容提示而非静默放行"
+  }
+]

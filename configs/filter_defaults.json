@@ -1,0 +1,162 @@
+{
+  "dictionary_version": "dict-2026.12.01-v1",
+  "sterile_boundary_um": 0.22,
+  "mesh_to_micron": {
+    "100": 150.0,
+    "200": 75.0,
+    "300": 48.0,
+    "400": 38.0,
+    "500": 25.0,
+    "800": 15.0
+  },
+  "polymer_aliases": {
+    "PTFE": ["ptfe", "聚四氟乙烯", "四氟", "特氟龙", "teflon", "疏水ptfe", "亲水ptfe"],
+    "PVDF": ["pvdf", "聚偏氟乙烯", "聚偏二氟乙烯"],
+    "NYLON66": ["nylon", "nylon66", "nylon-66", "pa", "pa66", "尼龙", "尼龙66", "聚酰胺"],
+    "PES": ["pes", "聚醚砜"],
+    "MCE": ["mce", "混合纤维素酯", "混纤"],
+    "CA": ["ca", "醋酸纤维素", "乙酸纤维素"],
+    "PP": ["pp", "聚丙烯"]
+  },
+  "solvent_aliases": {
+    "ACETONE": ["丙酮", "阿西酮", "acetone", "dmk", "二甲基酮", "propanone"],
+    "MEK": ["丁酮", "甲乙酮", "mek", "2-butanone"],
+    "ACETONITRILE": ["乙腈", "acn", "acetonitrile", "mecn"],
+    "METHANOL": ["甲醇", "meoh", "methanol", "木精"],
+    "ETHANOL": ["乙醇", "etoh", "ethanol", "无水乙醇"],
+    "DMSO": ["dmso", "二甲亚砜", "二甲基亚砜"],
+    "DMF": ["dmf", "二甲基甲酰胺", "n,n-二甲基甲酰胺"],
+    "THF": ["thf", "四氢呋喃"],
+    "ETHYL_ACETATE": ["乙酸乙酯", "醋酸乙酯", "etoac", "ea", "ethyl acetate"],
+    "DCM": ["二氯甲烷", "dcm", "ch2cl2", "methylene chloride"],
+    "HCL_CONC": ["浓盐酸", "盐酸", "hcl", "hydrochloric acid"],
+    "HNO3_CONC": ["浓硝酸", "硝酸", "hno3", "nitric acid"],
+    "H2SO4_CONC": ["浓硫酸", "硫酸", "h2so4", "sulfuric acid"],
+    "NAOH_1M": ["氢氧化钠", "naoh", "苛性钠"],
+    "WATER_HPLC": ["纯水", "超纯水", "水相", "缓冲液", "pbs", "hplc水", "aqueous", "water"]
+  },
+  "solvent_alias_edges": [
+    ["丙酮", "阿西酮"],
+    ["阿西酮", "dmk"],
+    ["dmk", "acetone"],
+    ["acetone", "丙酮"],
+    ["乙酸乙酯", "醋酸乙酯"],
+    ["醋酸乙酯", "etoac"],
+    ["etoac", "乙酸乙酯"],
+    ["二甲基亚砜", "二甲亚砜"],
+    ["二甲亚砜", "dmso"],
+    ["dmso", "二甲基亚砜"],
+    ["n,n-二甲基甲酰胺", "二甲基甲酰胺"],
+    ["二甲基甲酰胺", "dmf"],
+    ["dmf", "n,n-二甲基甲酰胺"],
+    ["四氢呋喃", "thf"],
+    ["thf", "四氢呋喃"],
+    ["乙腈", "acn"],
+    ["acn", "mecn"],
+    ["mecn", "乙腈"],
+    ["浓盐酸", "hcl"],
+    ["hcl", "盐酸"]
+  ],
+  "swell_block_rules": [
+    {
+      "rule_id": "SWL-MCE-KETONE",
+      "polymer": "MCE",
+      "solvents": ["ACETONE", "MEK"],
+      "severity": "DISSOLVE",
+      "swell_ratio": 9.8,
+      "extractable_ppm": 1200.0,
+      "replacement": "PTFE",
+      "reason": "混合纤维素酯在酮类溶剂中迅速溶解失稳"
+    },
+    {
+      "rule_id": "SWL-MCE-APROTIC",
+      "polymer": "MCE",
+      "solvents": ["DMSO", "DMF", "THF", "ETHYL_ACETATE"],
+      "severity": "DISSOLVE",
+      "swell_ratio": 8.6,
+      "extractable_ppm": 980.0,
+      "replacement": "PTFE",
+      "reason": "混合纤维素酯在极性非质子与酯类溶剂中发生溶胀解体"
+    },
+    {
+      "rule_id": "SWL-MCE-ACID",
+      "polymer": "MCE",
+      "solvents": ["HCL_CONC", "HNO3_CONC", "H2SO4_CONC"],
+      "severity": "DEGRADE",
+      "swell_ratio": 4.2,
+      "extractable_ppm": 650.0,
+      "replacement": "PTFE",
+      "reason": "混合纤维素酯在强酸条件下发生酸解断链"
+    },
+    {
+      "rule_id": "SWL-CA-KETONE-ESTER",
+      "polymer": "CA",
+      "solvents": ["ACETONE", "MEK", "ETHYL_ACETATE", "DMSO", "DMF", "THF", "DCM"],
+      "severity": "DISSOLVE",
+      "swell_ratio": 9.5,
+      "extractable_ppm": 1150.0,
+      "replacement": "PTFE",
+      "reason": "醋酸纤维素对酮、酯、卤代烃与强极性溶剂不耐受"
+    },
+    {
+      "rule_id": "SWL-PES-KETONE-HALO",
+      "polymer": "PES",
+      "solvents": ["ACETONE", "MEK", "DMSO", "DMF", "THF", "DCM"],
+      "severity": "DISSOLVE",
+      "swell_ratio": 8.1,
+      "extractable_ppm": 840.0,
+      "replacement": "PTFE",
+      "reason": "聚醚砜在酮类、极性非质子与二氯甲烷中溶胀溶解"
+    },
+    {
+      "rule_id": "SWL-PES-OXIDIZING-ACID",
+      "polymer": "PES",
+      "solvents": ["HNO3_CONC", "H2SO4_CONC"],
+      "severity": "DEGRADE",
+      "swell_ratio": 3.6,
+      "extractable_ppm": 490.0,
+      "replacement": "PTFE",
+      "reason": "聚醚砜在浓氧化性酸中发生磺化脆裂"
+    },
+    {
+      "rule_id": "SWL-NYLON-ACID",
+      "polymer": "NYLON66",
+      "solvents": ["HCL_CONC", "HNO3_CONC", "H2SO4_CONC"],
+      "severity": "DEGRADE",
+      "swell_ratio": 5.4,
+      "extractable_ppm": 760.0,
+      "replacement": "PTFE",
+      "reason": "尼龙66酰胺键在强酸介质中发生快速水解"
+    },
+    {
+      "rule_id": "SWL-PVDF-KETONE-APROTIC",
+      "polymer": "PVDF",
+      "solvents": ["ACETONE", "MEK", "DMSO", "DMF", "THF"],
+      "severity": "SWELL",
+      "swell_ratio": 2.9,
+      "extractable_ppm": 320.0,
+      "replacement": "PTFE",
+      "reason": "PVDF在丙酮与极性非质子溶剂中显著溶胀导致孔径漂移"
+    },
+    {
+      "rule_id": "SWL-PVDF-BASE",
+      "polymer": "PVDF",
+      "solvents": ["NAOH_1M"],
+      "severity": "DEGRADE",
+      "swell_ratio": 2.3,
+      "extractable_ppm": 210.0,
+      "replacement": "PP",
+      "reason": "PVDF在强碱环境下易发生脱氟化氢变脆"
+    },
+    {
+      "rule_id": "SWL-PP-HALO",
+      "polymer": "PP",
+      "solvents": ["DCM", "THF"],
+      "severity": "SWELL",
+      "swell_ratio": 1.9,
+      "extractable_ppm": 180.0,
+      "replacement": "PTFE",
+      "reason": "聚丙烯在二氯甲烷与四氢呋喃中存在溶胀析出风险"
+    }
+  ]
+}
