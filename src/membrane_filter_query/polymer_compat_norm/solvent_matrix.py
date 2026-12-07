@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Iterable
+from typing import Any, Iterable, Mapping
 
 from .contracts import CompatRule, CompatVerdict, PolymerCompatResult, SolventChemicalProfile
 
@@ -30,26 +30,62 @@ VERDICT_SEVERITY: dict[str, int] = {
     "FORBIDDEN": 2,
 }
 
+# Chemical-family attribute flags are derived from the canonical family name so a
+# hot-released reclassification keeps the profile internally consistent.
+_FAMILY_FLAG_HINTS: dict[str, dict[str, bool]] = {
+    "STRONG_ACID": {"corrosive_acid": True},
+    "STRONG_BASE": {},
+    "POLAR_APROTIC": {"polar_aprotic": True},
+    "KETONE": {"ketone_or_ester": True},
+    "ESTER": {"ketone_or_ester": True},
+}
 
-class SolventMatrixResolver:
-    """Evaluates polymer-solvent compatibility using deterministic rule priority sorting."""
 
-    def __init__(self, rules: Iterable[CompatRule]) -> None:
-        # Sort rules canonically so evaluation is strictly invariant to input order.
-        self._ordered_rules: tuple[CompatRule, ...] = tuple(
-            sorted(rules, key=lambda rule: rule.sort_key())
-        )
+def profile_for_family(solvent_code: str, solvent_class: str) -> SolventChemicalProfile:
+    """Build a chemical profile for a canonical code classified into a family."""
+    code = str(solvent_code).strip().upper() or "UNKNOWN"
+    family = str(solvent_class).strip().upper() or "UNKNOWN"
+    flags = _FAMILY_FLAG_HINTS.get(family, {})
+    return SolventChemicalProfile(
+        solvent_code=code,
+        solvent_class=family,
+        corrosive_acid=bool(flags.get("corrosive_acid", False)),
+        polar_aprotic=bool(flags.get("polar_aprotic", False)),
+        ketone_or_ester=bool(flags.get("ketone_or_ester", False)),
+    )
 
-    @property
-    def ordered_rules(self) -> tuple[CompatRule, ...]:
-        """Expose canonically sorted compatibility rules."""
-        return self._ordered_rules
 
-    def classify_solvent(self, solvent_code: str) -> SolventChemicalProfile:
-        """Map a canonical solvent code into its chemical class profile."""
-        upper = solvent_code.strip().upper()
-        if upper in SOLVENT_CLASS_REGISTRY:
-            return SOLVENT_CLASS_REGISTRY[upper]
+class SolventFamilyRegistry:
+    """Immutable-ish code -> chemical family registry with hot-release overrides.
+
+    The built-in registry ships with the service; a published dictionary may carry
+    ``solvent_families`` (code -> family) or ``solvent_family_rules``
+    (family -> code/alias list). Every request pinned to a dictionary version
+    compiles its own registry, so family-rule updates never partially apply.
+    """
+
+    def __init__(self, family_class_map: Mapping[str, str] | None = None) -> None:
+        self._profiles: dict[str, SolventChemicalProfile] = {
+            code: profile for code, profile in SOLVENT_CLASS_REGISTRY.items()
+        }
+        if family_class_map:
+            for code, family in family_class_map.items():
+                self.set_family(code, family)
+
+    def set_family(self, solvent_code: str, solvent_class: str) -> None:
+        key = str(solvent_code).strip().upper()
+        if not key:
+            return
+        # Rebuild from the family name so reclassified codes (e.g. an existing
+        # code moved into KETONE) pick up the correct family flags.
+        self._profiles[key] = profile_for_family(key, solvent_class)
+
+    def classify(self, solvent_code: str) -> SolventChemicalProfile:
+        """Map a canonical solvent code into its (possibly hot-updated) family."""
+        upper = str(solvent_code).strip().upper()
+        profile = self._profiles.get(upper)
+        if profile is not None:
+            return profile
         return SolventChemicalProfile(
             solvent_code=upper or "UNKNOWN",
             solvent_class="UNKNOWN",
@@ -57,6 +93,112 @@ class SolventMatrixResolver:
             polar_aprotic=False,
             ketone_or_ester=False,
         )
+
+    def class_map(self) -> dict[str, str]:
+        """Return a plain code -> family mapping snapshot."""
+        return {code: profile.solvent_class for code, profile in self._profiles.items()}
+
+
+def extract_solvent_family_map(payload: dict[str, Any] | None) -> dict[str, str]:
+    """Extract hot-updatable solvent family classification from a release payload.
+
+    Accepts several documented shapes so dictionary authors can express family
+    rules either as a direct code map or as family-to-solvent rule lists. Alias
+    surface forms (Chinese colloquial names / acronyms) are resolved back to
+    canonical solvent codes via the payload's ``solvent_aliases`` table.
+    """
+    if not isinstance(payload, dict):
+        return {}
+
+    family_map: dict[str, str] = {}
+
+    direct_keys = (
+        "solvent_families",
+        "solvent_family_map",
+        "solvent_class_map",
+        "solvent_class_overrides",
+        "family_map",
+    )
+    for key in direct_keys:
+        raw_map = payload.get(key)
+        if isinstance(raw_map, Mapping):
+            for code, family in raw_map.items():
+                if isinstance(family, str) and family.strip():
+                    family_map[str(code).strip().upper()] = family.strip().upper()
+
+    aliases = payload.get("solvent_aliases")
+    aliases_map: dict[str, list[str]] = aliases if isinstance(aliases, dict) else {}
+    term_to_code: dict[str, str] = {}
+    canonical_codes: set[str] = set()
+    for code, terms in aliases_map.items():
+        canon = str(code).strip().upper()
+        canonical_codes.add(canon)
+        if isinstance(terms, list):
+            for term in terms:
+                term_to_code[str(term).strip().lower()] = canon
+
+    rule_lists = (
+        payload.get("solvent_family_rules"),
+        payload.get("solvent_class_rules"),
+    )
+    for raw_rules in rule_lists:
+        if not isinstance(raw_rules, list):
+            continue
+        for item in raw_rules:
+            if not isinstance(item, Mapping):
+                continue
+            family = item.get("solvent_class") or item.get("family") or item.get("class")
+            if not isinstance(family, str) or not family.strip():
+                continue
+            family_upper = family.strip().upper()
+            solvents: list[Any] = []
+            for list_key in ("solvents", "codes", "members", "aliases"):
+                value = item.get(list_key)
+                if isinstance(value, list):
+                    solvents.extend(value)
+            if isinstance(item.get("solvent"), str):
+                solvents.append(item["solvent"])
+            for solvent in solvents:
+                token = str(solvent).strip()
+                if not token:
+                    continue
+                upper_token = token.upper()
+                if upper_token in canonical_codes:
+                    family_map[upper_token] = family_upper
+                    continue
+                canon = term_to_code.get(token.lower())
+                family_map[canon or upper_token] = family_upper
+
+    return family_map
+
+
+class SolventMatrixResolver:
+    """Evaluates polymer-solvent compatibility using deterministic rule priority sorting."""
+
+    def __init__(
+        self,
+        rules: Iterable[CompatRule],
+        family_registry: SolventFamilyRegistry | None = None,
+    ) -> None:
+        # Sort rules canonically so evaluation is strictly invariant to input order.
+        self._ordered_rules: tuple[CompatRule, ...] = tuple(
+            sorted(rules, key=lambda rule: rule.sort_key())
+        )
+        self._families = family_registry or SolventFamilyRegistry()
+
+    @property
+    def ordered_rules(self) -> tuple[CompatRule, ...]:
+        """Expose canonically sorted compatibility rules."""
+        return self._ordered_rules
+
+    @property
+    def family_registry(self) -> SolventFamilyRegistry:
+        """Expose the active solvent family registry."""
+        return self._families
+
+    def classify_solvent(self, solvent_code: str) -> SolventChemicalProfile:
+        """Map a canonical solvent code into its chemical class profile."""
+        return self._families.classify(solvent_code)
 
     def match_pair(self, polymer: str, solvent_code: str) -> CompatVerdict:
         """Return the highest-priority verdict for one (polymer, solvent_code) pair."""

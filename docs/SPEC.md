@@ -36,7 +36,21 @@
 }
 ```
 - 若传入过期 `expected_config_hash`，返回 `409 Conflict`。
-- 正常返回 `200 OK`，包含 `tokens`、`compatibility`、`rewrites`、`swell_inhibition`、`ranking` 与 `trail_event_id`。
+- 正常返回 `200 OK`，包含 `tokens`、`compatibility`、`rewrites`、`swell_inhibition`、`recall`、`ranking` 与 `trail_event_id`。
+- **同版规则束保证**：响应顶层 `config_hash`/`dict_version` 与 `compatibility`、`rewrites`、`swell_inhibition`、`ranking` 各段的 `config_hash` 必须一致；`ranking.sterile_boundary_um` 等于本次请求绑定版本的除菌边界。请求处理期间发生热发布不改变该请求使用的规则版本。
+- `ranking` 额外返回 `sterile_boundary_um`、`banned_polymers`（硬禁用、不进入 `ranked_skus`）、`replacement_polymers`、`recall_polymers`、`recalled_sku_ids`、`recall_expansion_triggered`；`recall` 段返回同版安全召回计划。
+
+### 热发布载荷扩展键（可选）
+
+发布 `payload` 在既有 `solvent_aliases` / `solvent_alias_edges` / `swell_block_rules` 之外，支持：
+
+- `sterile_boundary_um`：该版本除菌/非除菌孔径边界，同时驱动束搜索反向放宽拦截与精排分层罚分（缺省回退策略 `sterile_threshold_um=0.22`）。
+- `solvent_families`：`{溶剂编码: 化学族}` 直接分族映射，如 `{"ACETIC_ANHYDRIDE": "KETONE"}`，热更新后相容裁决按新族重算。
+- `solvent_family_rules`：`[{"solvent_class": "KETONE", "solvents": ["ACETONE", "醋酐"]}]` 族到编码/俗称列表的规则，俗称经 `solvent_aliases` 解析回规范编码。
+- `compat_rules`（或嵌套 `policy`/`filter_policies` 中的 `compat_rules`）：随版本追加/覆盖的相容规则，仍按显式优先级全序裁决。
+- `policy` / `policy_cfg` 块及 `softmax_temperature`、`beam_width`、`ood_energy_threshold`、`min_membrane_signal` 等顶层标量：版本化排序/束搜索参数覆盖。
+
+新加入 `solvent_aliases` 的俗称会被请求词法表直接识别，查询原文包含该俗称即可，无需在请求中传 `explicit_solvents`。
 
 ### `POST /api/v1/filter/dict/release`
 请求体：

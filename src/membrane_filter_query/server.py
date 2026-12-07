@@ -22,6 +22,7 @@ from membrane_filter_query.filter_query_trail import FilterQueryTrailService
 from membrane_filter_query.filtrate_rank_scorer import FiltrateRankScorerService
 from membrane_filter_query.polymer_compat_norm import PolymerCompatNormService
 from membrane_filter_query.pore_size_tokenizer import PoreSizeTokenizerService
+from membrane_filter_query.rule_bundle import RuleBundleRegistry
 from membrane_filter_query.solvent_alias_net import (
     SolventAliasNetService,
     StaleDictionaryHashError,
@@ -62,7 +63,7 @@ class FilterPipelineRuntime:
         )
 
         self.tokenizer = PoreSizeTokenizerService.from_config(active.payload)
-        self.compat_norm = PolymerCompatNormService.from_config(self.policy_cfg)
+        self.compat_norm = PolymerCompatNormService.from_config(self.policy_cfg, active.payload)
         self.alias_net = SolventAliasNetService.from_config(
             active.payload,
             self.policy_cfg,
@@ -73,6 +74,11 @@ class FilterPipelineRuntime:
             config_hash=active.config_hash,
         )
         self.rank_scorer = FiltrateRankScorerService.from_config(self.skus_data, self.policy_cfg)
+        # Per-version immutable rule bundles: every retrieval request pins one bundle
+        # for the whole tokenize -> compat -> alias -> swell -> rank pipeline, so a
+        # release landing mid-request cannot mix rule versions. The SKU index is parsed
+        # once and shared by every bundle (index rebuild stays a separate switch).
+        self.rule_bundles = RuleBundleRegistry(self.policy_cfg, self.skus_data)
         self.trail_service = FilterQueryTrailService(
             store=self.store,
             dict_version=active.active_version,
@@ -84,6 +90,7 @@ class FilterPipelineRuntime:
             swell_service=self.swell_blocker,
             trail_service=self.trail_service,
             manifest_dir=manifest_dir,
+            tokenizer_service=self.tokenizer,
         )
         self.release_service.sync_all_to_active()
 
@@ -94,31 +101,63 @@ class FilterPipelineRuntime:
         explicit_solvents: tuple[str, ...] = (),
         expected_config_hash: str | None = None,
     ) -> dict[str, Any]:
-        """Run end-to-end tokenization, compatibility norm, alias beam rewrite, swell block, and ranking."""
-        tokens = self.tokenizer.tokenize(raw_query)
-        compat = self.compat_norm.normalize(tokens, explicit_solvents=explicit_solvents)
-        expansion = self.alias_net.expand_and_rewrite(
+        """Run the full pipeline against one pinned rule bundle.
+
+        The active dictionary state is read exactly once at request entry and the
+        immutable bundle compiled for its ``config_hash`` is used by every stage.
+        A hot release concurrent with this request therefore cannot swap aliases,
+        family rules, the sterile boundary, or block rules between stages; the
+        returned leaderboard is always produced under a single rule version.
+        """
+        state = self.release_service.get_active_state()
+        bundle = self.rule_bundles.get(state)
+
+        if expected_config_hash is not None and expected_config_hash != bundle.config_hash:
+            raise StaleDictionaryHashError(
+                f"Stale config_hash={expected_config_hash}; active={bundle.config_hash}"
+            )
+
+        tokens = bundle.tokenizer.tokenize(raw_query)
+        compat = bundle.compat.normalize(
             tokens,
-            compat,
-            expected_config_hash=expected_config_hash,
+            explicit_solvents=explicit_solvents,
+            dict_version=bundle.version,
+            config_hash=bundle.config_hash,
         )
-        swell = self.swell_blocker.evaluate(tokens, compat, expansion)
-        ranking = self.rank_scorer.score_and_rank(
+        expansion = bundle.alias_net.expand_and_rewrite(tokens, compat)
+        swell = bundle.swell_blocker.evaluate(tokens, compat, expansion)
+        recall_plan = bundle.build_recall_plan(tokens, compat, swell)
+        ranking = bundle.rank_scorer.score_and_rank(
             tokens,
             compat,
             expansion,
             swell,
             top_k=top_k,
+            banned_polymers=recall_plan.banned_polymers,
+            replacement_polymers=recall_plan.preferred_replacements,
+            recall_polymers=recall_plan.recall_polymers,
+            dict_version=bundle.version,
+            config_hash=bundle.config_hash,
         )
-        active = self.release_service.get_active_state()
         result_payload: dict[str, Any] = {
-            "dict_version": active.active_version,
-            "active_revision": active.active_revision,
-            "config_hash": active.config_hash,
+            "dict_version": bundle.version,
+            "active_revision": state.active_revision,
+            "config_hash": bundle.config_hash,
+            "sterile_boundary_um": bundle.sterile_boundary_um,
+            "rule_bundle": {
+                "revision": bundle.revision,
+                "version": bundle.version,
+                "config_hash": bundle.config_hash,
+                "sterile_boundary_um": bundle.sterile_boundary_um,
+                "index_version": bundle.index_version,
+                "index_catalog_size": len(bundle.catalog),
+                "recall_expansion_triggered": recall_plan.expansion_triggered,
+            },
             "tokens": tokens.to_dict(),
             "compatibility": compat.to_dict(),
             "rewrites": expansion.to_dict(),
             "swell_inhibition": swell.to_dict(),
+            "recall": recall_plan.to_dict(),
             "ranking": ranking.to_dict(),
         }
         trail_entry = self.trail_service.record_pipeline_outcome(
@@ -126,6 +165,8 @@ class FilterPipelineRuntime:
             swell=swell,
             ranking=ranking,
             response_payload=result_payload,
+            dict_version=bundle.version,
+            config_hash=bundle.config_hash,
         )
         result_payload["trail_event_id"] = trail_entry.event_id
         return result_payload
@@ -140,6 +181,8 @@ class FilterPipelineRuntime:
             "active_version": active.active_version,
             "config_hash": active.config_hash,
             "module_hashes": self.release_service.inspect_module_hashes(),
+            "rule_index": self.rule_bundles.index_info(),
+            "compiled_rule_bundles": self.rule_bundles.compiled_hashes(),
         }
 
 

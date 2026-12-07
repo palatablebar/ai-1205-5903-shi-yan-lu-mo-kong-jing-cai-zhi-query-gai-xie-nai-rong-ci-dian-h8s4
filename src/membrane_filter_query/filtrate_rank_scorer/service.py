@@ -68,6 +68,11 @@ class FiltrateRankScorerService:
             sterile_boundary_um=float(policy_cfg.get("sterile_threshold_um", 0.22)),
         )
 
+    @property
+    def catalog(self) -> tuple[MembraneSkuSpec, ...]:
+        """Expose the parsed SKU index catalog."""
+        return self._ranker.catalog
+
     def score_and_rank(
         self,
         tokens: PoreTokenResult,
@@ -75,9 +80,25 @@ class FiltrateRankScorerService:
         expansion: AliasExpansionResult,
         swell: SwellBlockDecision,
         top_k: int = 5,
+        banned_polymers: tuple[str, ...] | list[str] | None = None,
+        replacement_polymers: tuple[str, ...] | list[str] | None = None,
+        recall_polymers: tuple[str, ...] | list[str] | None = None,
+        dict_version: str | None = None,
+        config_hash: str | None = None,
     ) -> RankScoreResult:
         """Rank compatible filter SKUs or reject OOD non-membrane queries."""
-        return self._ranker.rank(tokens, compat, expansion, swell, top_k=top_k)
+        return self._ranker.rank(
+            tokens,
+            compat,
+            expansion,
+            swell,
+            top_k=top_k,
+            banned_polymers=banned_polymers,
+            replacement_polymers=replacement_polymers,
+            recall_polymers=recall_polymers,
+            dict_version=dict_version,
+            config_hash=config_hash,
+        )
 
     def calibrate_logits(self, logits: Sequence[float], temperature: float | None = None) -> list[float]:
         """Expose max-shifted Softmax directly for diagnostics and unit verification."""

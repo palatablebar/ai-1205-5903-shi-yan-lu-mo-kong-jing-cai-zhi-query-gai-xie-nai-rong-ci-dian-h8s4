@@ -63,8 +63,10 @@ class FilterQueryTrailService:
         swell: SwellBlockDecision,
         ranking: RankScoreResult,
         response_payload: dict[str, Any],
+        dict_version: str | None = None,
+        config_hash: str | None = None,
     ) -> QueryTrailEntry:
-        """Persist pipeline outcome and cache under active config_hash."""
+        """Persist pipeline outcome and cache under the request-bound config hash."""
         top_sku_id = ranking.ranked_skus[0].sku_id if ranking.ranked_skus else None
         blocked_count = len(swell.inhibition_sheet.items)
         return self._journal.record_execution(
@@ -73,6 +75,8 @@ class FilterQueryTrailService:
             is_ood=ranking.is_ood,
             top_sku_id=top_sku_id,
             response_payload=response_payload,
+            bound_version=dict_version,
+            bound_config_hash=config_hash,
         )
 
     def recent_entries(self, limit: int = 20) -> list[QueryTrailEntry]:

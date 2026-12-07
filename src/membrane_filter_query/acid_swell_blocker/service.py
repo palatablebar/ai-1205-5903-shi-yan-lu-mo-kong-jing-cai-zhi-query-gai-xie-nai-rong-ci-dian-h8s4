@@ -58,6 +58,32 @@ class AcidSwellBlockerService:
             config_hash=config_hash,
         )
 
+    @classmethod
+    def from_snapshot(
+        cls,
+        payload: dict[str, Any],
+        version: str,
+        config_hash: str,
+    ) -> "AcidSwellBlockerService":
+        """Build a version-pinned blocker from an immutable released dictionary payload."""
+        return cls(
+            rules=_parse_rules(payload.get("swell_block_rules", [])),
+            dict_version=version,
+            config_hash=config_hash,
+        )
+
+    def polymer_conflicts(
+        self,
+        polymers: tuple[str, ...] | list[str],
+        solvents: tuple[str, ...],
+    ) -> dict[str, bool]:
+        """Return per-polymer swell-conflict flags used by safe-substitute recall."""
+        return self._guard.conflict_polymers(tuple(polymers), solvents)
+
+    def has_conflict(self, polymer: str, solvents: tuple[str, ...]) -> bool:
+        """Check a single candidate polymer against the loaded swell pair index."""
+        return self._guard.has_conflict(polymer, solvents)
+
     def apply_config_snapshot(
         self,
         version: str,

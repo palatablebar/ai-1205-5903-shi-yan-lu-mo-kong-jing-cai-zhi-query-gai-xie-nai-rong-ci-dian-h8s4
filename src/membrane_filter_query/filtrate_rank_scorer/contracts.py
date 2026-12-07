@@ -76,6 +76,14 @@ class RankScoreResult:
     membrane_signal_score: float
     temperature: float
     ranked_skus: tuple[RankedMembraneSku, ...] = field(default_factory=tuple)
+    sterile_boundary_um: float = 0.22
+    banned_polymers: tuple[str, ...] = field(default_factory=tuple)
+    replacement_polymers: tuple[str, ...] = field(default_factory=tuple)
+    recall_polymers: tuple[str, ...] = field(default_factory=tuple)
+    recalled_sku_ids: tuple[str, ...] = field(default_factory=tuple)
+    recall_expansion_triggered: bool = False
+    dict_version: str | None = None
+    config_hash: str | None = None
 
     def to_dict(self) -> dict[str, object]:
         """Serialize ranking result."""
@@ -87,4 +95,12 @@ class RankScoreResult:
             "membrane_signal_score": round(self.membrane_signal_score, 4),
             "temperature": round(self.temperature, 4),
             "ranked_skus": [item.to_dict() for item in self.ranked_skus],
+            "sterile_boundary_um": self.sterile_boundary_um,
+            "banned_polymers": list(self.banned_polymers),
+            "replacement_polymers": list(self.replacement_polymers),
+            "recall_polymers": list(self.recall_polymers),
+            "recalled_sku_ids": list(self.recalled_sku_ids),
+            "recall_expansion_triggered": self.recall_expansion_triggered,
+            "dict_version": self.dict_version,
+            "config_hash": self.config_hash,
         }

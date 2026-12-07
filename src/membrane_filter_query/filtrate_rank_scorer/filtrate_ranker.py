@@ -65,6 +65,11 @@ class FiltrateRanker:
         """Return total number of indexed membrane SKUs."""
         return len(self._catalog)
 
+    @property
+    def catalog(self) -> tuple[MembraneSkuSpec, ...]:
+        """Expose the immutable SKU index catalog."""
+        return self._catalog
+
     def _score_sku(
         self,
         sku: MembraneSkuSpec,
@@ -72,26 +77,32 @@ class FiltrateRanker:
         compat: PolymerCompatResult,
         expansion: AliasExpansionResult,
         swell: SwellBlockDecision,
+        banned_polys: set[str],
+        preferred_replacements: set[str],
+        recall_active: bool = False,
     ) -> tuple[float, list[str]]:
         reasons: list[str] = []
         if tokens.is_empty_or_whitespace or tokens.membrane_signal_score < self.min_membrane_signal:
             return -2.5 + 0.2 * sku.base_prior, ["OOD_LOW_MEMBRANE_SIGNAL"]
 
         logit = sku.base_prior
-        blocked_polys = set(swell.inhibition_sheet.blocked_polymers) | set(compat.forbidden_polymers)
-        safe_replacements = set(swell.inhibition_sheet.safe_replacements)
         approved_polys = {
             c.polymer
             for c in expansion.candidates
             if c.candidate_id in set(swell.approved_candidate_ids)
         }
 
-        if sku.polymer in blocked_polys:
+        if sku.polymer in banned_polys:
+            # Banned materials are still scored for energy calibration but are
+            # hard-filtered out of the emitted leaderboard by the caller.
             logit -= 5.0
             reasons.append("POLYMER_SWELL_BLOCKED")
-        elif sku.polymer in safe_replacements and blocked_polys:
+        elif sku.polymer in preferred_replacements and banned_polys:
             logit += 2.8
             reasons.append("SAFE_REPLACEMENT_POLYMER")
+            if recall_active:
+                logit += 1.6
+                reasons.append("SAFE_SUBSTITUTE_RECALL")
         elif sku.polymer in approved_polys or sku.polymer in compat.normalized_polymers:
             logit += 2.2
             reasons.append("POLYMER_COMPATIBLE")
@@ -145,8 +156,21 @@ class FiltrateRanker:
         expansion: AliasExpansionResult,
         swell: SwellBlockDecision,
         top_k: int = 5,
+        banned_polymers: tuple[str, ...] | list[str] | None = None,
+        replacement_polymers: tuple[str, ...] | list[str] | None = None,
+        recall_polymers: tuple[str, ...] | list[str] | None = None,
+        dict_version: str | None = None,
+        config_hash: str | None = None,
     ) -> RankScoreResult:
-        """Score SKUs, apply Helmholtz energy OOD gating, and calibrate probabilities."""
+        """Score SKUs, apply Helmholtz energy OOD gating, and calibrate probabilities.
+
+        ``banned_polymers`` are hard-excluded from the emitted board even though they
+        remain in the score vector used for energy calibration. When every queried
+        polymer is banned by the freshly published rules, verified safe substitutes are
+        boosted into recall/ranking instead of leaving the board empty or leaking a
+        forbidden material.
+        """
+        boundary = self.sterile_boundary_um
         if tokens.is_empty_or_whitespace:
             return RankScoreResult(
                 is_ood=True,
@@ -156,11 +180,63 @@ class FiltrateRanker:
                 membrane_signal_score=0.0,
                 temperature=self.temperature,
                 ranked_skus=(),
+                sterile_boundary_um=boundary,
+                dict_version=dict_version,
+                config_hash=config_hash,
             )
+
+        # Resolve the version-pinned safety sets. Callers (the pipeline runtime) pass
+        # engine-verified sets; direct service callers fall back to contract-derived ones.
+        derived_banned = set(swell.inhibition_sheet.blocked_polymers) | set(compat.forbidden_polymers)
+        banned_set = (
+            {str(p).strip().upper() for p in banned_polymers}
+            if banned_polymers is not None
+            else {str(p).strip().upper() for p in derived_banned}
+        )
+
+        if replacement_polymers is not None:
+            preferred_order = tuple(dict.fromkeys(str(p).strip().upper() for p in replacement_polymers if str(p).strip()))
+        else:
+            preferred_order = tuple(
+                dict.fromkeys(
+                    [
+                        *swell.inhibition_sheet.safe_replacements,
+                        *compat.normalized_polymers,
+                    ]
+                )
+            )
+        preferred_set = {p for p in preferred_order if p and p not in banned_set}
+
+        if recall_polymers is not None:
+            recall_order = tuple(dict.fromkeys(str(p).strip().upper() for p in recall_polymers if str(p).strip()))
+        else:
+            recall_order = preferred_order
+        recall_set = {p for p in recall_order if p and p not in banned_set}
+
+        requested_polymers = tuple(
+            dict.fromkeys(
+                str(p).strip().upper()
+                for p in (tokens.polymers or compat.requested_polymers)
+                if str(p).strip()
+            )
+        )
+        original_all_blocked = bool(requested_polymers) and all(
+            p in banned_set for p in requested_polymers
+        )
+        recall_active = original_all_blocked and bool(preferred_set or recall_set)
 
         scored: list[tuple[MembraneSkuSpec, float, list[str]]] = []
         for sku in self._catalog:
-            logit, reasons = self._score_sku(sku, tokens, compat, expansion, swell)
+            logit, reasons = self._score_sku(
+                sku,
+                tokens,
+                compat,
+                expansion,
+                swell,
+                banned_polys=banned_set,
+                preferred_replacements=preferred_set,
+                recall_active=recall_active,
+            )
             scored.append((sku, logit, reasons))
 
         logits = [item[1] for item in scored]
@@ -182,6 +258,13 @@ class FiltrateRanker:
                 membrane_signal_score=tokens.membrane_signal_score,
                 temperature=self.temperature,
                 ranked_skus=(),
+                sterile_boundary_um=boundary,
+                banned_polymers=tuple(sorted(banned_set)),
+                replacement_polymers=tuple(preferred_order),
+                recall_polymers=tuple(recall_order),
+                recall_expansion_triggered=recall_active,
+                dict_version=dict_version,
+                config_hash=config_hash,
             )
 
         probs = stable_softmax(logits, temperature=self.temperature)
@@ -190,6 +273,9 @@ class FiltrateRanker:
             for (sku, logit, reasons), prob in zip(scored, probs)
         ]
         combined.sort(key=lambda row: (-row[1], row[0].sku_id))
+
+        # Hard safety gate: banned materials never return to the leaderboard.
+        board_rows = [row for row in combined if row[0].polymer not in banned_set]
 
         ranked_entries = tuple(
             RankedMembraneSku(
@@ -203,7 +289,16 @@ class FiltrateRanker:
                 probability=prob,
                 match_reasons=tuple(reasons),
             )
-            for idx, (sku, logit, prob, reasons) in enumerate(combined[: max(1, top_k)])
+            for idx, (sku, logit, prob, reasons) in enumerate(board_rows[: max(1, top_k)])
+        )
+
+        # Audit the safe substitutes that survived recall and entered the ordered pool.
+        recalled_sku_ids = tuple(
+            dict.fromkeys(
+                sku.sku_id
+                for sku, _logit, _prob, _reasons in board_rows
+                if sku.polymer in recall_set
+            )
         )
         return RankScoreResult(
             is_ood=False,
@@ -213,4 +308,12 @@ class FiltrateRanker:
             membrane_signal_score=tokens.membrane_signal_score,
             temperature=self.temperature,
             ranked_skus=ranked_entries,
+            sterile_boundary_um=boundary,
+            banned_polymers=tuple(sorted(banned_set)),
+            replacement_polymers=tuple(preferred_order),
+            recall_polymers=tuple(recall_order),
+            recalled_sku_ids=recalled_sku_ids,
+            recall_expansion_triggered=recall_active,
+            dict_version=dict_version,
+            config_hash=config_hash,
         )

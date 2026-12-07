@@ -43,6 +43,19 @@ class SwellGuard:
         """Return total loaded swell guard rules."""
         return len(self._rules)
 
+    def has_conflict(self, polymer: str, solvents: tuple[str, ...]) -> bool:
+        """Return whether a candidate polymer has any swell rule for the solvents."""
+        p_upper = polymer.strip().upper()
+        return any((p_upper, s.strip().upper()) in self._pair_index for s in solvents)
+
+    def conflict_polymers(
+        self,
+        polymers: tuple[str, ...] | list[str],
+        solvents: tuple[str, ...],
+    ) -> dict[str, bool]:
+        """Evaluate conflict status for every candidate polymer against query solvents."""
+        return {polymer: self.has_conflict(polymer, solvents) for polymer in polymers}
+
     def inspect_pairs(
         self,
         polymers: tuple[str, ...],

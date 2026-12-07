@@ -8,6 +8,7 @@ from typing import Any
 from membrane_filter_query.acid_swell_blocker.service import AcidSwellBlockerService
 from membrane_filter_query.core.filter_wal_store import ActiveDictionaryState, FilterWalStore
 from membrane_filter_query.filter_query_trail.service import FilterQueryTrailService
+from membrane_filter_query.pore_size_tokenizer.service import PoreSizeTokenizerService
 from membrane_filter_query.solvent_alias_net.service import SolventAliasNetService
 
 from .contracts import HotReleaseReceipt, ReleaseSnapshotInfo
@@ -24,11 +25,17 @@ class FilterDictReleaseService:
         swell_service: AcidSwellBlockerService,
         trail_service: FilterQueryTrailService,
         manifest_dir: str | Path | None = None,
+        tokenizer_service: PoreSizeTokenizerService | None = None,
     ) -> None:
         self._vault = ReleaseVault(store=store, manifest_dir=manifest_dir)
         self._alias_service = alias_service
         self._swell_service = swell_service
         self._trail_service = trail_service
+        # The byte-level lexer owns the raw-text alias recognition table; it must
+        # learn newly published colloquial solvent names too. It is refreshed as
+        # an internal broadcast side effect (not part of the advertised 3-module
+        # hash-propagation contract).
+        self._tokenizer_service = tokenizer_service
 
     def _broadcast_snapshot(self, state: ActiveDictionaryState) -> tuple[str, ...]:
         """Propagate version and config_hash to downstream modules and invalidate caches."""
@@ -47,6 +54,11 @@ class FilterDictReleaseService:
             config_hash=state.config_hash,
             payload=state.payload,
         )
+        if self._tokenizer_service is not None:
+            self._tokenizer_service.refresh_aliases(
+                polymer_aliases=state.payload.get("polymer_aliases"),
+                solvent_aliases=state.payload.get("solvent_aliases"),
+            )
         return ("solvent_alias_net", "acid_swell_blocker", "filter_query_trail")
 
     def sync_all_to_active(self) -> HotReleaseReceipt:

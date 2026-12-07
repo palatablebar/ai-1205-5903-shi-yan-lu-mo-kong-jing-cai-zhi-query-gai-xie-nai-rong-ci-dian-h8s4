@@ -74,32 +74,41 @@ class TrailJournal:
         is_ood: bool,
         top_sku_id: str | None,
         response_payload: dict[str, Any],
+        bound_version: str | None = None,
+        bound_config_hash: str | None = None,
     ) -> QueryTrailEntry:
-        """Persist query event to SQLite WAL store and store version-bound cache entry."""
+        """Persist query event to SQLite WAL store and store version-bound cache entry.
+
+        ``bound_version``/``bound_config_hash`` pin the audit row to the exact rule
+        bundle that executed the request; when omitted the journal's synchronized
+        active version is used (preserving standalone behavior).
+        """
+        record_version = bound_version or self._active_version
+        record_hash = bound_config_hash or self._active_config_hash
         q_hash = self.make_query_hash(raw_query)
         enriched = dict(response_payload)
-        enriched["dict_version"] = self._active_version
-        enriched["config_hash"] = self._active_config_hash
+        enriched["dict_version"] = record_version
+        enriched["config_hash"] = record_hash
         enriched["top_sku_id"] = top_sku_id
 
         event_id = self._store.append_query_event(
             query_hash=q_hash,
             raw_query=raw_query,
-            dict_version=self._active_version,
-            config_hash=self._active_config_hash,
+            dict_version=record_version,
+            config_hash=record_hash,
             blocked_count=blocked_count,
             is_ood=is_ood,
             result_payload=enriched,
         )
-        self._result_cache[(self._active_config_hash, raw_query)] = enriched
+        self._result_cache[(record_hash, raw_query)] = enriched
         recent = self._store.fetch_recent_events(limit=1)
         created_at = str(recent[0]["created_at"]) if recent else ""
         return QueryTrailEntry(
             event_id=event_id,
             query_hash=q_hash,
             raw_query=raw_query,
-            dict_version=self._active_version,
-            config_hash=self._active_config_hash,
+            dict_version=record_version,
+            config_hash=record_hash,
             blocked_count=blocked_count,
             is_ood=is_ood,
             top_sku_id=top_sku_id,

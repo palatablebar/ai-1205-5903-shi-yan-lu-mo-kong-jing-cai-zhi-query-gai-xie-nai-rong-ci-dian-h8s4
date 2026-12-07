@@ -88,6 +88,8 @@ class PolymerCompatResult:
     normalized_polymers: tuple[str, ...] = field(default_factory=tuple)
     forbidden_polymers: tuple[str, ...] = field(default_factory=tuple)
     has_unknown_solvent: bool = False
+    dict_version: str | None = None
+    config_hash: str | None = None
 
     def to_dict(self) -> dict[str, object]:
         """Serialize aggregated compatibility result."""
@@ -100,4 +102,6 @@ class PolymerCompatResult:
             "normalized_polymers": list(self.normalized_polymers),
             "forbidden_polymers": list(self.forbidden_polymers),
             "has_unknown_solvent": self.has_unknown_solvent,
+            "dict_version": self.dict_version,
+            "config_hash": self.config_hash,
         }
